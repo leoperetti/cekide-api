@@ -1,10 +1,12 @@
 using Azure.Core;
 using CekideApi.Application.Abstractions;
+using CekideApi.Application.Payments;
 using CekideApi.Infrastructure.Email;
 using CekideApi.Infrastructure.Invitations;
 using CekideApi.Infrastructure.Jobs;
 using CekideApi.Infrastructure.Persistence;
 using CekideApi.Infrastructure.Persistence.Repositories;
+using CekideApi.Infrastructure.Payments;
 using CekideApi.Infrastructure.Storage;
 using CekideApi.Infrastructure.Time;
 using Microsoft.EntityFrameworkCore;
@@ -47,10 +49,33 @@ public static class DependencyInjection
         services.AddScoped<IRecoveryTransaction, RecoveryTransaction>();
         services.AddScoped<IShiftRepository, ShiftRepository>();
         services.AddScoped<IRecoveryRepository, RecoveryRepository>();
+        services.AddScoped<IMonthlyCheckoutAttemptRepository, MonthlyCheckoutAttemptRepository>();
+        services.AddScoped<IPaymentIncidentRepository, PaymentIncidentRepository>();
+        services.AddScoped<IPaymentIncidentVerificationRepository, PaymentIncidentVerificationRepository>();
 
         services.AddSingleton(provider =>
             provider.GetRequiredService<IConfiguration>().GetSection(AuthcraftOptions.SectionName).Get<AuthcraftOptions>() ?? new AuthcraftOptions());
         services.AddHttpClient<IAuthcraftInvitationClient, AuthcraftInvitationClient>();
+
+        services.AddSingleton(provider =>
+            provider.GetRequiredService<IConfiguration>()
+                .GetSection(MonthlyPaymentOptions.SectionName).Get<MonthlyPaymentOptions>()
+            ?? new MonthlyPaymentOptions());
+        services.AddSingleton(provider =>
+        {
+            var configuration = provider.GetRequiredService<IConfiguration>();
+            var options = provider.GetRequiredService<MonthlyPaymentOptions>();
+            return new MonthlyCheckoutSettings
+            {
+                Enabled = options.Enabled,
+                Currency = options.Currency,
+                CursorSigningKey = configuration["MonthlyPayments:CursorSigningKey"] ?? string.Empty
+            };
+        });
+        services.AddHttpClient<IAuthcraftPaymentClient, AuthcraftPaymentClient>(http =>
+        {
+            http.Timeout = Timeout.InfiniteTimeSpan;
+        });
 
         services.AddSingleton(provider =>
             provider.GetRequiredService<IConfiguration>().GetSection(BrevoOptions.SectionName).Get<BrevoOptions>() ?? new BrevoOptions());
@@ -58,6 +83,7 @@ public static class DependencyInjection
         services.AddHostedService<AttendanceQuotaNotificationJob>();
         services.AddHostedService<OverdueNotificationJob>();
         services.AddHostedService<RecoveryAccrualJob>();
+        services.AddHostedService<MonthlyCheckoutRecoveryJob>();
 
         services.AddSingleton<IRoutineStorage>(provider =>
         {

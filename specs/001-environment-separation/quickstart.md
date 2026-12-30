@@ -735,3 +735,37 @@ de prueba de producción:
 La reversión de binarios por sí sola no se considera recuperación de cambios de esquema;
 ante fallo de migración se prefiere una corrección hacia delante, y una restauración de
 datos requiere decisión explícita y evaluación de pérdida de escrituras.
+
+## Preparacion local de release y migraciones (2026-11-07)
+
+Se agregaron una composicion Bicep que referencia los App Services y vaults existentes,
+parametros no secretos por entorno y un flujo unico de GitHub Actions. El build local de
+`infra\main.bicep` y ambos archivos `.bicepparam` paso con Azure CLI/Bicep. No se ejecuto
+what-if ni se aplicaron cambios Azure; el modulo de acceso permanece desactivado por
+defecto (`applyAccessPolicies=false`).
+
+El workflow verifica PR sin desplegar y, en `main`, construye un artefacto inmutable para
+staging y su posible promocion a production. Los workflows competidores se retiraron.
+Los jobs de despliegue requieren `vars.CEKIDE_DEPLOYMENTS_ENABLED == 'true'`; production
+tambien depende de staging y declara el environment protegido. No se habilitaron variables,
+OIDC, revisores ni environments remotos. Se requiere una URL HTTPS de readiness por
+entorno; no se verifico que la API exponga una ruta adecuada. La autenticacion Azure SQL
+`Active Directory Default` y el flujo real desde Actions siguen sin verificarse.
+
+La prueba `DeploymentMigrationTests` paso en Windows LocalDB usando una base sintetica con
+nombre aleatorio; valido fallo de migracion controlado, aplicacion, repeticion idempotente
+y conservacion de una fila sintetica. Despues, la suite completa paso con 369 pruebas
+unitarias y 294 de integracion; la base de prueba LocalDB de la suite fue eliminada al
+terminar. Tambien pasaron 8 chequeos del pipeline, 16 pruebas offline del ciclo de firewall
+y una prueba sintetica de fallo de migracion con CLI/recursos falsos, sin contactar Azure.
+La limpieza SQL temporal se ejecuta antes de iniciar la Web App. Un fallo de migracion la
+deja detenida; si la limpieza falla despues de detenerla, tampoco se inicia. Los errores
+de apertura/limpieza abortan el despliegue y se propagan, sin afirmar que una regla cuya
+eliminacion fallo haya desaparecido.
+
+No se construyo/publico un artefacto de release: el script exige un worktree limpio y el
+checkout local contiene cambios pendientes. Tampoco se ejecuto el workflow, what-if,
+despliegue, migracion Azure, prueba runtime SQL/Key Vault, ni restauracion a una base nueva.
+La consulta de metadatos de recuperacion no sustituye un ensayo de restauracion. Por ello
+T033-T048 y T050-T052/T054-T055 permanecen pendientes segun sus gates; no afirmar
+preparacion productiva ni aislamiento runtime a partir de estas validaciones locales.

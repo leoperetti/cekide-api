@@ -50,6 +50,46 @@ public interface IStudentRepository
     void Add(Student student);
 }
 
+public interface IMonthlyCheckoutAttemptRepository
+{
+    Task<MonthlyCheckoutAttempt?> GetAsync(Guid id, CancellationToken cancellationToken = default);
+
+    Task<MonthlyCheckoutAttempt?> GetForStudentPeriodAsync(
+        int studentId, string period, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<MonthlyCheckoutAttempt>> ListDueAsync(
+        DateTime nowUtc, int limit = 100, CancellationToken cancellationToken = default);
+
+    void Add(MonthlyCheckoutAttempt attempt);
+
+    void Remove(MonthlyCheckoutAttempt attempt);
+
+    void Discard(MonthlyCheckoutAttempt attempt);
+}
+
+public interface IPaymentIncidentRepository
+{
+    Task<PaymentIncident?> GetAsync(Guid id, CancellationToken cancellationToken = default);
+
+    Task<PaymentIncident?> GetOpenAsync(
+        Guid attemptId, PaymentIncidentReason reason, string? providerPaymentId,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<PaymentIncident>> ListOpenForAttemptAsync(
+        Guid attemptId, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<PaymentIncident>> ListAsync(
+        PaymentIncidentStatus? status, DateTime? beforeCreatedAt, Guid? beforeId, int take,
+        CancellationToken cancellationToken = default);
+
+    void Add(PaymentIncident incident);
+}
+
+public interface IPaymentIncidentVerificationRepository
+{
+    void Add(PaymentIncidentVerification verification);
+}
+
 public interface IRecoveryRepository
 {
     Task<RecoveryCredit?> GetCreditAsync(

@@ -3,6 +3,8 @@ using CekideApi.Application.Abstractions;
 using CekideApi.Application.Notifications;
 using CekideApi.Infrastructure.Jobs;
 using CekideApi.Infrastructure.Persistence;
+using CekideApi.Application.Payments;
+using CekideApi.Infrastructure.Payments;
 using CekideApi.Infrastructure.Storage;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -41,6 +43,8 @@ public sealed class CekideApiFactory : WebApplicationFactory<Program>
 
     public FakeAuthcraftInvitationClient Authcraft { get; } = new();
 
+    public FakeAuthcraftPaymentClient Payments { get; } = new();
+
     /// <summary>Runs one overdue-notification pass (what the hourly job does once it is day 11 or later).</summary>
     public async Task<OverdueRunResult> RunOverdueNotificationsAsync()
     {
@@ -52,6 +56,12 @@ public sealed class CekideApiFactory : WebApplicationFactory<Program>
     {
         using var scope = Services.CreateScope();
         return await scope.ServiceProvider.GetRequiredService<AttendanceQuotaNotificationService>().ProcessDueAsync();
+    }
+
+    public async Task RunMonthlyCheckoutRecoveryAsync()
+    {
+        await Services.GetRequiredService<MonthlyCheckoutRecoveryJob>()
+            .ProcessOnceAsync();
     }
 
     /// <summary>Runs code against the test database (read or arrange state the API cannot produce).</summary>
@@ -73,7 +83,13 @@ public sealed class CekideApiFactory : WebApplicationFactory<Program>
                 ["Jwt:Issuer"] = TestTokens.Issuer,
                 ["Jwt:Audience"] = TestTokens.Audience,
                 ["Tenant:Id"] = TestTokens.Tenant,
-                ["Cors:AllowedOrigins:0"] = TenantOrigin
+                ["Cors:AllowedOrigins:0"] = TenantOrigin,
+                ["Authcraft:BaseUrl"] = "https://authcraft.test",
+                ["MonthlyPayments:Enabled"] = "true",
+                ["MonthlyPayments:Currency"] = "ARS",
+                ["MonthlyPayments:TimeoutSeconds"] = "15",
+                ["MonthlyPayments:ServiceToken"] = "test-service-token",
+                ["MonthlyPayments:CursorSigningKey"] = "0123456789abcdef0123456789abcdef"
             });
         });
 
@@ -106,6 +122,8 @@ public sealed class CekideApiFactory : WebApplicationFactory<Program>
 
             services.RemoveAll<IAuthcraftInvitationClient>();
             services.AddSingleton<IAuthcraftInvitationClient>(Authcraft);
+            services.RemoveAll<IAuthcraftPaymentClient>();
+            services.AddSingleton<IAuthcraftPaymentClient>(Payments);
 
             // Tests drive the overdue run explicitly instead of waiting for the hourly job.
             foreach (var job in services.Where(d =>
@@ -113,10 +131,12 @@ public sealed class CekideApiFactory : WebApplicationFactory<Program>
                          d.ImplementationType is { } implementationType &&
                          (implementationType == typeof(OverdueNotificationJob) ||
                           implementationType == typeof(AttendanceQuotaNotificationJob) ||
-                          implementationType == typeof(RecoveryAccrualJob))).ToList())
+                          implementationType == typeof(RecoveryAccrualJob) ||
+                          implementationType == typeof(MonthlyCheckoutRecoveryJob))).ToList())
             {
                 services.Remove(job);
             }
+            services.AddSingleton<MonthlyCheckoutRecoveryJob>();
         });
     }
 

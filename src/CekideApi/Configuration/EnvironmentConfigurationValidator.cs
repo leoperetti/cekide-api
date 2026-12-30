@@ -11,6 +11,8 @@ public static class EnvironmentConfigurationValidator
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentException.ThrowIfNullOrWhiteSpace(environmentName);
 
+        ValidateMonthlyPayments(configuration, environmentName);
+
         if (environmentName.Equals("Testing", StringComparison.OrdinalIgnoreCase))
         {
             return;
@@ -39,6 +41,56 @@ public static class EnvironmentConfigurationValidator
 
         ValidateDatabase(requiredSettings[DependencyInjection.ConnectionStringKey]!, environmentName);
         ValidateStorage(configuration, requiredSettings["Storage:AccountUrl"]);
+    }
+
+    private static void ValidateMonthlyPayments(IConfiguration configuration, string environmentName)
+    {
+        if (!bool.TryParse(configuration["MonthlyPayments:Enabled"], out var enabled) || !enabled)
+        {
+            return;
+        }
+
+        foreach (var key in new[]
+                 {
+                     "MonthlyPayments:ServiceToken",
+                     "MonthlyPayments:CursorSigningKey",
+                     "Authcraft:BaseUrl"
+                 })
+        {
+            if (string.IsNullOrWhiteSpace(configuration[key]))
+            {
+                throw new InvalidOperationException(
+                    $"Configuration key '{key}' is required when monthly checkout is enabled.");
+            }
+        }
+
+        if (configuration["MonthlyPayments:CursorSigningKey"]!.Length < 32)
+        {
+            throw new InvalidOperationException(
+                "Configuration key 'MonthlyPayments:CursorSigningKey' must contain at least 32 characters.");
+        }
+
+        var currency = configuration["MonthlyPayments:Currency"] ?? "ARS";
+        if (currency.Length != 3 || currency.Any(character => character is < 'A' or > 'Z'))
+        {
+            throw new InvalidOperationException(
+                "Configuration key 'MonthlyPayments:Currency' must be an uppercase three-letter ISO code.");
+        }
+
+        if (!int.TryParse(configuration["MonthlyPayments:TimeoutSeconds"], out var timeout) || timeout is < 1 or > 60)
+        {
+            throw new InvalidOperationException(
+                "Configuration key 'MonthlyPayments:TimeoutSeconds' must be an integer from 1 to 60.");
+        }
+
+        if (!environmentName.Equals("Testing", StringComparison.OrdinalIgnoreCase) &&
+            Uri.TryCreate(configuration["Authcraft:BaseUrl"], UriKind.Absolute, out var baseUri) &&
+            !environmentName.Equals("Development", StringComparison.OrdinalIgnoreCase) &&
+            !baseUri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                "Configuration key 'Authcraft:BaseUrl' must use HTTPS outside Development and Testing.");
+        }
     }
 
     private static void ValidateDatabase(string connectionString, string environmentName)

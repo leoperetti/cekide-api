@@ -37,4 +37,11 @@ public class StudentsController(StudentService students) : ControllerBase
         await students.DeactivateAsync(studentId, cancellationToken);
         return NoContent();
     }
+
+    [HttpPost("{studentId:int}/activate")]
+    public async Task<IActionResult> Activate(int studentId, CancellationToken cancellationToken)
+    {
+        await students.ActivateAsync(studentId, cancellationToken);
+        return NoContent();
+    }
 }

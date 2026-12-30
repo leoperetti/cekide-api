@@ -16,6 +16,16 @@ public interface IShiftRepository
 
     Task<GymShift> CreateAsync(GymShift shift, CancellationToken cancellationToken = default);
 
+    Task<GymShift> UpdateAsync(
+        int id,
+        DateOnly localDate,
+        TimeOnly startsAt,
+        TimeOnly endsAt,
+        DateTimeOffset now,
+        CancellationToken cancellationToken = default);
+
+    Task DeleteAsync(int id, DateTimeOffset now, CancellationToken cancellationToken = default);
+
     Task<GymShift> CancelAsync(int id, string actor, DateTimeOffset now, CancellationToken cancellationToken = default);
 
     Task<ShiftOccupancyData> GetOccupancyAsync(int id, CancellationToken cancellationToken = default);

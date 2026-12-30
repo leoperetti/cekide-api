@@ -1,16 +1,13 @@
 <!--
 Sync Impact Report
-Version change: 1.5.0 → 2.0.0
+Version change: 2.1.0 → 2.2.0
 Modified principles:
-- I. Responsabilidades por Capas y Contratos Co-localizados → I. Preserve Layered Responsibilities
-- V. Configuración Segura, Legibilidad y Simplicidad → V. Configuración Segura y Explícita
-- VI. Use Table-Specific Infrastructure Repositories → VII. Use Table-Specific Infrastructure Repositories
-Added principles:
-- VI. Código Legible
+- III. Compatibilidad de Contratos de API y Datos: propiedades JSON camelCase
+  y transición compatible coordinada.
+Added principles: None
 Added sections: None
 Removed sections: None
-Follow-up TODOs:
-- Ninguno
+Follow-up TODOs: Ninguno
 -->
 
 # Cekide API Constitution
@@ -39,6 +36,16 @@ Los cambios de esquema MUST gestionarse mediante migraciones versionadas de EF C
 Infrastructure. MUST NOT realizarse cambios manuales de esquema en producción ni cambios que
 alteren datos sin una ruta de migración repetible y revisada.
 
+Los nombres de propiedades JSON en contratos propios de esta API MUST usar
+lower camelCase, por ejemplo `checkoutUrl`. Los contratos existentes que no
+usen camelCase MUST migrarse mediante una transición compatible, documentada
+y coordinada con productores y consumidores; MUST NOT renombrarse directamente
+sin dicha transición. Los consumidores existentes MUST continuar funcionando
+hasta el retiro acordado del contrato anterior. Los contratos de proveedores
+externos MUST respetar el formato exigido por el proveedor y mapearse en el
+límite de integración. Esta regla se aplica a nombres de propiedades JSON, no
+a valores, columnas de base de datos u otros identificadores.
+
 ### IV. Cambios Verificables
 Todo cambio de comportamiento MUST incluir o actualizar pruebas automáticas pertinentes, unitarias
 o de integración. Antes de publicar, MUST ejecutarse el build y las pruebas impactadas disponibles;
@@ -64,6 +71,21 @@ incluida la interfaz del repositorio, MUST residir en Infrastructure; la interfa
 dentro de su clase de repositorio. Todas las lecturas y escrituras de la tabla MUST pasar por ese
 repositorio. Esto mantiene explícitos los accesos por tabla y su contrato junto al repositorio
 responsable.
+
+### VIII. Revisar Evidencia de Despliegue de Base de Datos e Integridad
+Antes de aplicar migraciones a cualquier entorno, las personas revisoras MUST inspeccionar el
+script SQL generado para las migraciones del artefacto inmutable exacto y el destino previsto,
+verificar los hashes del artefacto y comprobar en modo de solo lectura el historial y el esquema
+del destino. Cada sentencia generada MUST corresponder a una migración versionada o a un
+comportamiento identificado y versionado de la herramienta de despliegue; las sentencias no
+explicadas, incluidos `WAITFOR`, bloquean la aprobación. Las nuevas restricciones de claves
+foráneas y de comprobación MUST validar las filas existentes y permanecer confiables, salvo que
+una excepción explícitamente revisada justifique otra cosa. Las restricciones existentes
+semánticamente equivalentes MUST NOT eliminarse y recrearse sin una razón demostrada y una
+revisión de su estado de confianza. Las inserciones posteriores al despliegue basadas en claves
+naturales MUST contar con una restricción de unicidad verificada para esas claves en el esquema
+de destino. Esto evita aceptar comportamiento de despliegue opaco, pérdida inadvertida de
+confianza en restricciones y datos de inicialización duplicados.
 
 ## Restricciones Técnicas y de Dominio
 
@@ -112,4 +134,4 @@ Revisión de cumplimiento:
   `CEKIDE` y la restricción de acceso a los prefijos de Blob Storage.
 - Incumplimientos repetidos MUST generar una acción correctiva en la siguiente iteración.
 
-**Version**: 2.0.0 | **Ratified**: 2026-11-03 | **Last Amended**: 2026-11-05
+**Version**: 2.2.0 | **Ratified**: 2026-11-03 | **Last Amended**: 2026-12-06

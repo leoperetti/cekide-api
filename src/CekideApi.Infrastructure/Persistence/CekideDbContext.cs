@@ -46,6 +46,12 @@ public partial class CekideDbContext(DbContextOptions<CekideDbContext> options, 
 
     public DbSet<StudentInvitation> StudentInvitations => Set<StudentInvitation>();
 
+    public DbSet<MonthlyCheckoutAttempt> MonthlyCheckoutAttempts => Set<MonthlyCheckoutAttempt>();
+
+    public DbSet<PaymentIncident> PaymentIncidents => Set<PaymentIncident>();
+
+    public DbSet<PaymentIncidentVerification> PaymentIncidentVerifications => Set<PaymentIncidentVerification>();
+
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
         // Timestamps are stored and read back as UTC.
@@ -62,14 +68,56 @@ public partial class CekideDbContext(DbContextOptions<CekideDbContext> options, 
             modelBuilder.Entity<GymShift>().ToTable("gym_shifts", table =>
                 table.HasCheckConstraint(
                     "CK_gym_shifts_duration",
-                    "ends_at > starts_at AND DATEDIFF(MINUTE, starts_at, ends_at) = 60"));
+                    "ends_at > starts_at"));
+            modelBuilder.Entity<MonthlyCheckoutAttempt>().ToTable(
+                "monthly_checkout_attempts",
+                table =>
+                {
+                    table.HasCheckConstraint("CK_monthly_checkout_attempts_amount", "amount > 0");
+                    table.HasCheckConstraint(
+                        "CK_monthly_checkout_attempts_currency",
+                        "LEN(currency) = 3 AND currency = UPPER(currency)");
+                });
+            modelBuilder.Entity<PaymentIncident>().ToTable(
+                "payment_incidents",
+                table =>
+                {
+                    table.HasCheckConstraint("CK_payment_incidents_amount", "amount > 0");
+                    table.HasCheckConstraint(
+                        "CK_payment_incidents_refund",
+                        "refunded_amount IS NULL OR refunded_amount >= 0 AND refunded_amount <= amount");
+                });
+            modelBuilder.Entity<PaymentIncidentVerification>()
+                .Property(verification => verification.Evidence)
+                .HasColumnType("nvarchar(max)");
         }
         else if (Database.ProviderName == "Microsoft.EntityFrameworkCore.Sqlite")
         {
             modelBuilder.Entity<GymShift>().ToTable("gym_shifts", table =>
                 table.HasCheckConstraint(
                     "CK_gym_shifts_duration",
-                    "ends_at > starts_at AND time(ends_at) = time(starts_at, '+60 minutes')"));
+                    "ends_at > starts_at"));
+            modelBuilder.Entity<MonthlyCheckoutAttempt>().ToTable(
+                "monthly_checkout_attempts",
+                table =>
+                {
+                    table.HasCheckConstraint("CK_monthly_checkout_attempts_amount", "amount > 0");
+                    table.HasCheckConstraint(
+                        "CK_monthly_checkout_attempts_currency",
+                        "length(currency) = 3 AND currency = upper(currency)");
+                });
+            modelBuilder.Entity<PaymentIncident>().ToTable(
+                "payment_incidents",
+                table =>
+                {
+                    table.HasCheckConstraint("CK_payment_incidents_amount", "amount > 0");
+                    table.HasCheckConstraint(
+                        "CK_payment_incidents_refund",
+                        "refunded_amount IS NULL OR CAST(refunded_amount AS REAL) >= 0 AND CAST(refunded_amount AS REAL) <= CAST(amount AS REAL)");
+                });
+            modelBuilder.Entity<PaymentIncidentVerification>()
+                .Property(verification => verification.Evidence)
+                .HasColumnType("TEXT");
         }
 
         if (Database.ProviderName == "Microsoft.EntityFrameworkCore.Sqlite")

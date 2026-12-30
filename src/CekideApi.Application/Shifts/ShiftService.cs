@@ -24,7 +24,7 @@ public sealed class ShiftService(IShiftRepository shifts, IClock clock)
             throw new AttendanceException(400, "invalid_shift", "A shift must start in the future.");
         }
 
-        var shift = GymShift.Create(request.LocalDate, request.StartsAt, actor, clock.UtcNow);
+        var shift = GymShift.Create(request.LocalDate, request.StartsAt, actor, clock.UtcNow, request.EndsAt);
         var created = await shifts.CreateAsync(shift, cancellationToken);
         return Map(created, 0, 0, 0, 0);
     }
@@ -33,6 +33,30 @@ public sealed class ShiftService(IShiftRepository shifts, IClock clock)
     {
         var cancelled = await shifts.CancelAsync(shiftId, RequireActor(actor), clock.UtcNow, cancellationToken);
         return Map(cancelled, 0, 0, 0, 0);
+    }
+
+    public async Task<GymShiftDto> UpdateAsync(
+        int shiftId,
+        UpdateShiftRequest request,
+        string? actor,
+        CancellationToken cancellationToken = default)
+    {
+        RequireActor(actor);
+        EnsureFutureShift(request.LocalDate, request.StartsAt);
+        var updated = await shifts.UpdateAsync(
+            shiftId,
+            request.LocalDate,
+            request.StartsAt,
+            request.EndsAt,
+            clock.UtcNow,
+            cancellationToken);
+        return Map(updated, 0, 0, 0, 0);
+    }
+
+    public async Task DeleteAsync(int shiftId, string? actor, CancellationToken cancellationToken = default)
+    {
+        RequireActor(actor);
+        await shifts.DeleteAsync(shiftId, clock.UtcNow, cancellationToken);
     }
 
     public async Task<ShiftOccupancyDto> GetOccupancyAsync(int shiftId, CancellationToken cancellationToken = default)
@@ -104,6 +128,17 @@ public sealed class ShiftService(IShiftRepository shifts, IClock clock)
     private GymShiftDto Map(GymShift shift, int planned, int habitual, int reserved, int actual) =>
         new(shift.Id, shift.LocalDate, shift.StartsAt, shift.EndsAt, shift.Capacity, shift.Status,
             shift.IsFinished(clock.UtcNow), planned, habitual, reserved, actual);
+
+    private void EnsureFutureShift(DateOnly localDate, TimeOnly startsAt)
+    {
+        var localNow = TimeZoneInfo.ConvertTime(clock.UtcNow, GymCalendar.TimeZone);
+        var today = DateOnly.FromDateTime(localNow.DateTime);
+        if (localDate < today ||
+            (localDate == today && startsAt <= TimeOnly.FromDateTime(localNow.DateTime)))
+        {
+            throw new AttendanceException(400, "invalid_shift", "A shift must start in the future.");
+        }
+    }
 
     private static (DateOnly From, DateOnly To) ParsePeriod(string? period)
     {

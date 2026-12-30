@@ -6,6 +6,8 @@ namespace CekideApi.Infrastructure.Persistence;
 
 public sealed class UnitOfWork(CekideDbContext context) : IUnitOfWork
 {
+    public void ClearTrackedChanges() => context.ChangeTracker.Clear();
+
     public async Task SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         try

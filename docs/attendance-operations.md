@@ -47,11 +47,15 @@ denegación de acceso.
 
 ## Turnos y recuperaciones
 
-El personal publica turnos de lunes a viernes de exactamente una hora y
-puede registrar hasta doce ocupaciones habituales previstas. Las reservas
+El personal publica turnos de lunes a viernes con inicio y fin explícitos
+dentro del mismo día, y puede registrar hasta doce ocupaciones habituales previstas. Las reservas
 comparten esa capacidad prevista. Las llegadas reales se registran por
 separado y pueden superar las doce personas; un turno completo o cancelado
 no debe impedir un check-in ordinario válido.
+
+Un turno abierto y futuro se puede editar o eliminar mientras no tenga
+ocupaciones, reservas ni asistencias vinculadas. Si ya está comprometido,
+se conserva su historial y se utiliza la cancelación en lugar del borrado.
 
 Los créditos de recuperación se generan a partir de la fotografía de
 elegibilidad semanal guardada cuando cierra la semana. Los días habilitados y

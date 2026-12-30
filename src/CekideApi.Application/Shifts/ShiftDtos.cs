@@ -3,7 +3,9 @@ using AttendanceEntity = CekideApi.Domain.Attendance;
 
 namespace CekideApi.Application.Shifts;
 
-public sealed record CreateShiftRequest(DateOnly LocalDate, TimeOnly StartsAt);
+public sealed record CreateShiftRequest(DateOnly LocalDate, TimeOnly StartsAt, TimeOnly EndsAt);
+
+public sealed record UpdateShiftRequest(DateOnly LocalDate, TimeOnly StartsAt, TimeOnly EndsAt);
 
 public sealed record AddHabitualOccupancyRequest(int StudentId);
 

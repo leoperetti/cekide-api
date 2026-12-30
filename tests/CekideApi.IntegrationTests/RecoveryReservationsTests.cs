@@ -346,7 +346,8 @@ public sealed class RecoveryReservationsTests : ApiTestBase
         var shiftResponse = await Teacher.PostAsJsonAsync("/api/gym/shifts", new
         {
             local_date = "2026-11-10",
-            starts_at = "18:00"
+            starts_at = "18:00",
+            ends_at = "19:00"
         });
         Assert.Equal(HttpStatusCode.Created, shiftResponse.StatusCode);
         var shiftId = (await ReadAsync(shiftResponse)).GetProperty("id").GetInt32();
@@ -519,7 +520,8 @@ public sealed class RecoveryReservationsTests : ApiTestBase
         var response = await Teacher.PostAsJsonAsync("/api/gym/shifts", new
         {
             local_date = date,
-            starts_at = "18:00"
+            starts_at = "18:00",
+            ends_at = "19:00"
         });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await ReadAsync(response)).GetProperty("id").GetInt32();

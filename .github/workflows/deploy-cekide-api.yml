@@ -1,45 +1,155 @@
-name: Deploy cekide-api
+name: Environment release
 
 on:
-  push:
-    branches: [main]
   pull_request:
     branches: [main]
-  workflow_dispatch:
+  push:
+    branches: [main]
 
-env:
-  DOTNET_VERSION: '10.0.x'
-  PROJECT_PATH: src/CekideApi/CekideApi.csproj
+permissions:
+  contents: read
+
+concurrency:
+  group: cekide-environment-release
+  cancel-in-progress: false
 
 jobs:
-  test:
+  verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      MSSQL_TEST_PASSWORD: LocalTestPass123!
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: Y
+          MSSQL_SA_PASSWORD: LocalTestPass123!
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'LocalTestPass123!' -C -Q 'SELECT 1' || exit 1"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: ${{ env.DOTNET_VERSION }}
+          dotnet-version: '10.0.x'
       - name: Restore
         run: dotnet restore cekide-api.slnx
       - name: Test
-        run: dotnet test cekide-api.slnx --no-restore --configuration Release
+        env:
+          CEKIDE_TEST_SQL_CONNECTION: "Server=localhost;Database=cekide_attendance_test_ci;User Id=sa"
+        run: |
+          SQL_PASSWORD_PARAMETER=$(printf '%s=%s' Password "$MSSQL_TEST_PASSWORD")
+          CEKIDE_TEST_SQL_CONNECTION="${CEKIDE_TEST_SQL_CONNECTION};${SQL_PASSWORD_PARAMETER};TrustServerCertificate=True;Encrypt=True" \
+            dotnet test cekide-api.slnx --no-restore --configuration Release
+      - name: Test runner SQL firewall lifecycle offline
+        shell: pwsh
+        run: ./scripts/deployment/Test-RunnerSqlFirewall.ps1
+      - name: Test release and deployment guards
+        shell: pwsh
+        run: ./scripts/deployment/Test-DeploymentPipeline.ps1
+      - name: Test deployment failure handling offline
+        shell: pwsh
+        run: ./scripts/deployment/Test-EnvironmentDeployment.ps1
 
-  deploy:
-    # Only deploys when every test passed and the push targets main.
-    needs: test
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+  build:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: verify
     runs-on: ubuntu-latest
-    environment: production
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: ${{ env.DOTNET_VERSION }}
-      - name: Publish
-        run: dotnet publish ${{ env.PROJECT_PATH }} --configuration Release --output ./publish
-      - name: Deploy to Azure App Service
-        uses: azure/webapps-deploy@v3
+          dotnet-version: '10.0.x'
+      - name: Install EF Core tools
+        run: dotnet tool install --global dotnet-ef --version 10.0.14
+      - name: Build immutable release artifact
+        shell: pwsh
+        run: ./scripts/deployment/New-ReleaseArtifact.ps1 -OutputDirectory "$env:RUNNER_TEMP/cekide-release"
+      - uses: actions/upload-artifact@v4
         with:
-          app-name: ${{ secrets.AZURE_WEBAPP_NAME_CEKIDE_API }}
-          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE_CEKIDE_API }}
-          package: ./publish
+          name: cekide-release-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/cekide-release
+          if-no-files-found: error
+          retention-days: 30
+
+  staging:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CEKIDE_DEPLOYMENTS_ENABLED == 'true'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: staging
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: cekide-release-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/cekide-release
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Deploy, migrate, and validate staging
+        shell: pwsh
+        env:
+          CekideDatabaseConnectionString: "Server=tcp:cekide.database.windows.net,1433;Initial Catalog=cekide-db-staging;Encrypt=True;Authentication=Active Directory Default;TrustServerCertificate=False"
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+          READINESS_URI: ${{ vars.STAGING_READINESS_URI }}
+        run: |
+          ./scripts/deployment/Invoke-EnvironmentDeployment.ps1 `
+            -Environment staging `
+            -ArtifactDirectory "$env:RUNNER_TEMP/cekide-release" `
+            -ReadinessUri $env:READINESS_URI
+
+  production:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CEKIDE_DEPLOYMENTS_ENABLED == 'true'
+    needs: staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: cekide-release-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/cekide-release
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Deploy, migrate, and validate production
+        shell: pwsh
+        env:
+          CekideDatabaseConnectionString: "Server=tcp:cekide.database.windows.net,1433;Initial Catalog=cekide-db;Encrypt=True;Authentication=Active Directory Default;TrustServerCertificate=False"
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+          READINESS_URI: ${{ vars.PRODUCTION_READINESS_URI }}
+          RECOVERY_EVIDENCE_REFERENCE: ${{ vars.PRODUCTION_RECOVERY_EVIDENCE }}
+        run: |
+          ./scripts/deployment/Invoke-EnvironmentDeployment.ps1 `
+            -Environment production `
+            -ArtifactDirectory "$env:RUNNER_TEMP/cekide-release" `
+            -ReadinessUri $env:READINESS_URI `
+            -RecoveryEvidenceReference $env:RECOVERY_EVIDENCE_REFERENCE

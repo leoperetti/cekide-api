@@ -251,6 +251,25 @@ public class StudentsTests : ApiTestBase
         Assert.Equal(HttpStatusCode.NotFound, (await Teacher.PostAsync("/api/gym/students/999/deactivate", null)).StatusCode);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Owner_and_teacher_can_reactivate_an_inactive_student(bool useOwner)
+    {
+        var student = await CreateStudentAsync();
+        var id = Id(student);
+        await Teacher.PostAsync($"/api/gym/students/{id}/deactivate", null);
+        var client = useOwner ? Owner : Teacher;
+
+        var response = await client.PostAsync($"/api/gym/students/{id}/activate", null);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        var detail = await ReadAsync(await client.GetAsync($"/api/gym/students/{id}"));
+        Assert.True(detail.GetProperty("is_active").GetBoolean());
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await client.PostAsync("/api/gym/students/999/activate", null)).StatusCode);
+    }
+
     public static IEnumerable<object?[]> InvalidEmails => new[]
     {
         new object?[] { null },
@@ -337,6 +356,7 @@ public class StudentsTests : ApiTestBase
         Assert.Equal(HttpStatusCode.Forbidden,
             (await Student.PutAsJsonAsync($"/api/gym/students/{id}", new { full_name = "X", email = "x@example.com" })).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await Student.PostAsync($"/api/gym/students/{id}/deactivate", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Student.PostAsync($"/api/gym/students/{id}/activate", null)).StatusCode);
     }
 
     [Fact]

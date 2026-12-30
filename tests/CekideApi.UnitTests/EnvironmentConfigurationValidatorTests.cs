@@ -147,6 +147,38 @@ public class EnvironmentConfigurationValidatorTests
         }
     }
 
+    [Fact]
+    public void Disabled_monthly_checkout_does_not_require_provider_secrets()
+    {
+        var settings = RequiredSettings();
+        settings["MonthlyPayments:Enabled"] = "false";
+
+        EnvironmentConfigurationValidator.ValidateRequiredSettings(
+            BuildConfiguration(settings), "Development");
+    }
+
+    [Theory]
+    [InlineData("MonthlyPayments:ServiceToken")]
+    [InlineData("MonthlyPayments:CursorSigningKey")]
+    [InlineData("Authcraft:BaseUrl")]
+    public void Enabled_monthly_checkout_requires_each_sensitive_setting(string key)
+    {
+        var settings = RequiredSettings();
+        settings["MonthlyPayments:Enabled"] = "true";
+        settings["MonthlyPayments:ServiceToken"] = TestSecret;
+        settings["MonthlyPayments:CursorSigningKey"] = "0123456789abcdef0123456789abcdef";
+        settings["MonthlyPayments:Currency"] = "ARS";
+        settings["MonthlyPayments:TimeoutSeconds"] = "15";
+        settings[key] = null;
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            EnvironmentConfigurationValidator.ValidateRequiredSettings(
+                BuildConfiguration(settings), "Development"));
+
+        Assert.Contains(key, exception.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(TestSecret, exception.ToString(), StringComparison.Ordinal);
+    }
+
     private static IConfiguration BuildConfiguration(Dictionary<string, string?> settings) =>
         new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
 

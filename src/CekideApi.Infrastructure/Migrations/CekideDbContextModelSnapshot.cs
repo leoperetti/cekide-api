@@ -381,7 +381,7 @@ namespace CekideApi.Infrastructure.Migrations
 
                             t.HasCheckConstraint("CK_gym_shifts_capacity", "capacity = 12");
 
-                            t.HasCheckConstraint("CK_gym_shifts_duration", "ends_at > starts_at AND DATEDIFF(MINUTE, starts_at, ends_at) = 60");
+                            t.HasCheckConstraint("CK_gym_shifts_duration", "ends_at > starts_at");
 
                             t.HasCheckConstraint("CK_gym_shifts_status", "status IN ('open', 'cancelled')");
                         });
@@ -477,6 +477,132 @@ namespace CekideApi.Infrastructure.Migrations
                             t.HasCheckConstraint("CK_kiosk_sessions_activation_expiry", "activation_expires_at > created_at");
 
                             t.HasCheckConstraint("CK_kiosk_sessions_activation_state", "(activated_at IS NULL AND token_hash IS NULL AND expires_at IS NULL) OR (activated_at IS NOT NULL AND token_hash IS NOT NULL AND expires_at > activated_at)");
+                        });
+                });
+
+            modelBuilder.Entity("CekideApi.Domain.MonthlyCheckoutAttempt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime?>("AcknowledgedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("acknowledged_at");
+
+                    b.Property<string>("AcknowledgementConflict")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)")
+                        .HasColumnName("acknowledgement_conflict");
+
+                    b.Property<string>("AcknowledgementStatus")
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasColumnName("acknowledgement_status");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<string>("AppliedProviderPaymentId")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .HasColumnName("applied_provider_payment_id");
+
+                    b.Property<Guid?>("AuthcraftAttemptId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("authcraft_attempt_id");
+
+                    b.Property<string>("BlockStatus")
+                        .IsRequired()
+                        .HasMaxLength(15)
+                        .HasColumnType("nvarchar(15)")
+                        .HasColumnName("block_status");
+
+                    b.Property<DateTime?>("BlockedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("blocked_at");
+
+                    b.Property<string>("CheckoutUrl")
+                        .HasMaxLength(2048)
+                        .HasColumnType("nvarchar(2048)")
+                        .HasColumnName("checkout_url");
+
+                    b.Property<int>("ConsecutiveFailures")
+                        .HasColumnType("int")
+                        .HasColumnName("consecutive_failures");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .IsUnicode(false)
+                        .HasColumnType("char(3)")
+                        .HasColumnName("currency")
+                        .IsFixedLength();
+
+                    b.Property<DateTime?>("FailureStartedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("failure_started_at");
+
+                    b.Property<DateTime?>("LastVerifiedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("last_verified_at");
+
+                    b.Property<DateTime?>("NextAttemptAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("next_attempt_at");
+
+                    b.Property<string>("Period")
+                        .IsRequired()
+                        .HasMaxLength(7)
+                        .IsUnicode(false)
+                        .HasColumnType("char(7)")
+                        .HasColumnName("period")
+                        .IsFixedLength();
+
+                    b.Property<string>("RecoveryStatus")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasColumnName("recovery_status");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("state");
+
+                    b.Property<int>("StudentId")
+                        .HasColumnType("int")
+                        .HasColumnName("student_id");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AuthcraftAttemptId")
+                        .IsUnique()
+                        .HasFilter("[authcraft_attempt_id] IS NOT NULL");
+
+                    b.HasIndex("NextAttemptAt");
+
+                    b.HasIndex("StudentId", "Period")
+                        .IsUnique()
+                        .HasFilter("[state] IN ('Creating', 'Open', 'Approved', 'CreationUnknown', 'Review')");
+
+                    b.ToTable("monthly_checkout_attempts", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_monthly_checkout_attempts_amount", "amount > 0");
+
+                            t.HasCheckConstraint("CK_monthly_checkout_attempts_currency", "LEN(currency) = 3 AND currency = UPPER(currency)");
                         });
                 });
 
@@ -695,6 +821,178 @@ namespace CekideApi.Infrastructure.Migrations
                     b.HasIndex("PaymentKind", "PaymentId");
 
                     b.ToTable("payment_history", (string)null);
+                });
+
+            modelBuilder.Entity("CekideApi.Domain.PaymentIncident", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<Guid>("AttemptId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("attempt_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .IsUnicode(false)
+                        .HasColumnType("char(3)")
+                        .HasColumnName("currency")
+                        .IsFixedLength();
+
+                    b.Property<string>("Evidence")
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("evidence");
+
+                    b.Property<string>("IdentityKey")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)")
+                        .HasColumnName("identity_key");
+
+                    b.Property<string>("Period")
+                        .IsRequired()
+                        .HasMaxLength(7)
+                        .IsUnicode(false)
+                        .HasColumnType("char(7)")
+                        .HasColumnName("period")
+                        .IsFixedLength();
+
+                    b.Property<string>("ProviderPaymentId")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .HasColumnName("provider_payment_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)")
+                        .HasColumnName("reason");
+
+                    b.Property<decimal?>("RefundedAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("refunded_amount");
+
+                    b.Property<string>("ResolutionNote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)")
+                        .HasColumnName("resolution_note");
+
+                    b.Property<DateTime?>("ResolvedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("resolved_at");
+
+                    b.Property<string>("ResolvedBy")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("resolved_by");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasColumnName("status");
+
+                    b.Property<int>("StudentId")
+                        .HasColumnType("int")
+                        .HasColumnName("student_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AttemptId");
+
+                    b.HasIndex("IdentityKey")
+                        .IsUnique()
+                        .HasFilter("[status] = 'Open'");
+
+                    b.HasIndex("StudentId");
+
+                    b.HasIndex("Status", "CreatedAt", "Id");
+
+                    b.ToTable("payment_incidents", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_payment_incidents_amount", "amount > 0");
+
+                            t.HasCheckConstraint("CK_payment_incidents_refund", "refunded_amount IS NULL OR refunded_amount >= 0 AND refunded_amount <= amount");
+                        });
+                });
+
+            modelBuilder.Entity("CekideApi.Domain.PaymentIncidentVerification", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Actor")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("actor");
+
+                    b.Property<Guid>("AttemptId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("attempt_id");
+
+                    b.Property<string>("Evidence")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("evidence");
+
+                    b.Property<Guid?>("ExternalReference")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("external_reference");
+
+                    b.Property<Guid>("IncidentId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("incident_id");
+
+                    b.Property<string>("Note")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)")
+                        .HasColumnName("note");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)")
+                        .HasColumnName("outcome");
+
+                    b.Property<string>("ProviderPaymentId")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .HasColumnName("provider_payment_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTime>("VerifiedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("verified_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AttemptId");
+
+                    b.HasIndex("IncidentId");
+
+                    b.ToTable("payment_incident_verifications", (string)null);
                 });
 
             modelBuilder.Entity("CekideApi.Domain.Plan", b =>
@@ -1451,6 +1749,15 @@ namespace CekideApi.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("CekideApi.Domain.MonthlyCheckoutAttempt", b =>
+                {
+                    b.HasOne("CekideApi.Domain.Student", null)
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("CekideApi.Domain.MonthlyPayment", b =>
                 {
                     b.HasOne("CekideApi.Domain.Student", null)
@@ -1466,6 +1773,36 @@ namespace CekideApi.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("StudentId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CekideApi.Domain.PaymentIncident", b =>
+                {
+                    b.HasOne("CekideApi.Domain.MonthlyCheckoutAttempt", null)
+                        .WithMany()
+                        .HasForeignKey("AttemptId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("CekideApi.Domain.Student", null)
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CekideApi.Domain.PaymentIncidentVerification", b =>
+                {
+                    b.HasOne("CekideApi.Domain.MonthlyCheckoutAttempt", null)
+                        .WithMany()
+                        .HasForeignKey("AttemptId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CekideApi.Domain.PaymentIncident", null)
+                        .WithMany()
+                        .HasForeignKey("IncidentId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

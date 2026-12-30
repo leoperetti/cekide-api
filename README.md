@@ -29,6 +29,9 @@ tests/
 | `KeyVault:Name` | Optional; loaded in Production/Staging |
 | `Brevo:ApiKey`, `Brevo:FromEmail`, `Brevo:FromName` | Brevo transactional email for overdue notices (key from user-secrets / Key Vault) |
 | `Authcraft:BaseUrl` | Base URL of authcraft-api; student invitations are delegated there with the caller's bearer token |
+| `MonthlyPayments:Enabled` | Monthly checkout feature gate; disabled by default |
+| `MonthlyPayments:ServiceToken` | AuthCraft payment-service key, stored only in user-secrets / Key Vault |
+| `MonthlyPayments:CursorSigningKey` | HMAC key for owner incident cursors (at least 32 characters) |
 
 Local secrets:
 
@@ -39,6 +42,8 @@ dotnet user-secrets set "Jwt:Audience" "<audience>" --project src\CekideApi
 dotnet user-secrets set "Brevo:ApiKey" "<brevo api key>" --project src\CekideApi
 dotnet user-secrets set "Brevo:FromEmail" "<verified sender>" --project src\CekideApi
 dotnet user-secrets set "Authcraft:BaseUrl" "<authcraft-api url>" --project src\CekideApi
+dotnet user-secrets set "MonthlyPayments:ServiceToken" "<payment-service key>" --project src\CekideApi
+dotnet user-secrets set "MonthlyPayments:CursorSigningKey" "<32+ random characters>" --project src\CekideApi
 ```
 
 ## Run
@@ -58,6 +63,10 @@ dotnet test
 ```
 
 Development is test-first (Red -> Green -> Refactor).
+
+Monthly Mercado Pago checkout is initially disabled. Its service-to-service contract,
+recovery, incidents, migration and rollout controls are documented in
+[docs/mercado-pago.md](docs/mercado-pago.md).
 
 ## Business rules in short
 

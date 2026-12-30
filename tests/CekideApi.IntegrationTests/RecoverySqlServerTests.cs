@@ -336,7 +336,8 @@ public sealed class RecoverySqlServerTests : IAsyncLifetime
         var response = await _teacher.PostAsJsonAsync("/api/gym/shifts", new
         {
             local_date = date,
-            starts_at = "18:00"
+            starts_at = "18:00",
+            ends_at = "19:00"
         });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await ReadAsync(response)).GetProperty("id").GetInt32();

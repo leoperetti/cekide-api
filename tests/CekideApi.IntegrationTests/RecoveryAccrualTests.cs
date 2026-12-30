@@ -113,7 +113,12 @@ public sealed class RecoveryAccrualTests : ApiTestBase
             foreach (var (creditId, day) in creditIds.Take(2).Zip(new[] { 10, 11 }))
             {
                 var credit = await db.RecoveryCredits.SingleAsync(item => item.Id == creditId);
-                var shift = GymShift.Create(new DateOnly(2026, 11, day), new TimeOnly(9, 0), "teacher-1", Factory.Clock.UtcNow);
+                var shift = GymShift.Create(
+                    new DateOnly(2026, 11, day),
+                    new TimeOnly(9, 0),
+                    "teacher-1",
+                    Factory.Clock.UtcNow,
+                    new TimeOnly(10, 0));
                 db.GymShifts.Add(shift);
                 await db.SaveChangesAsync();
                 credit.Reserve(shift.LocalDate, Factory.Clock.UtcNow);

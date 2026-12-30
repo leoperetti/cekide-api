@@ -267,8 +267,8 @@ incompatible ni ejecuta `Down` o restauracion automatica sobre datos reales.
 
 ### Tests for User Story 3
 
-- [ ] T031 [P] [US3] Crear pruebas automatizadas SQL Server en `tests\CekideApi.IntegrationTests\DeploymentMigrationTests.cs` usando una base efimera explicitamente configurada y con guard contra nombres productivos: aplicar las migraciones versionadas, comprobar preservacion de datos sinteticos, repeticion sin cambios y fallo controlado; no usar SQLite como sustituto del motor SQL Server ni saltar pruebas silenciosamente si falta el destino requerido.
-- [ ] T032 [P] [US3] Crear `scripts\deployment\Test-DeploymentPipeline.ps1` para verificar el flujo unico, triggers PR/main, dependencia de staging, referencias al environment production, ausencia de rebuild/re-publish entre destinos, verificacion de hash y prohibicion de rollback destructivo; preparar pruebas de rechazo de artefacto alterado y fallo de migracion con recursos falsos sin desplegar.
+- [X] T031 [P] [US3] Crear pruebas automatizadas SQL Server en `tests\CekideApi.IntegrationTests\DeploymentMigrationTests.cs` usando una base efimera explicitamente configurada y con guard contra nombres productivos: aplicar las migraciones versionadas, comprobar preservacion de datos sinteticos, repeticion sin cambios y fallo controlado; no usar SQLite como sustituto del motor SQL Server ni saltar pruebas silenciosamente si falta el destino requerido. Verificada en LocalDB con una base efimera unica: 1 prueba correcta.
+- [X] T032 [P] [US3] Crear `scripts\deployment\Test-DeploymentPipeline.ps1` para verificar el flujo unico, triggers PR/main, dependencia de staging, referencias al environment production, ausencia de rebuild/re-publish entre destinos, verificacion de hash y prohibicion de rollback destructivo; preparar pruebas de rechazo de artefacto alterado y fallo de migracion con recursos falsos sin desplegar. Validada con 8 comprobaciones estaticas, fixture de artefacto adulterado y prueba sintetica de fallo de migracion/limpieza, sin Azure.
 
 ### Implementation for User Story 3
 
@@ -450,3 +450,13 @@ remotas aprobadas. No usar paralelismo para saltar costos, controles o aprobacio
   deben comprobarlo efectivamente.
 - Una restauracion requiere decision operativa; no existe promesa de perdida cero por
   tener backups. No probar fallos deliberados contra bases con datos reales.
+
+## Phase 7: Convergence
+
+- [X] T049 Completar la composición Bicep de `CEKIDE` con `infra\main.bicep`, módulos de App Service y Key Vault, y parámetros no secretos por entorno; referenciar recursos existentes sin reemplazarlos ni crear recursos con costo no aprobado per FR-003 (missing). Compilacion local de main y ambos archivos de parametros correcta; `applyAccessPolicies` queda desactivado por defecto. No se ejecuto what-if ni se aplico a Azure.
+- [ ] T050 Completar y verificar la configuración runtime aislada de staging y producción, incluyendo `KeyVault__Name`, secretos requeridos por canales protegidos y destinos SQL/Blob esperados; mantener producción bloqueada hasta validar la identidad de cada aplicación per FR-005 (partial).
+- [ ] T051 Completar la evaluación de costo, elegibilidad, cuotas y cargos indirectos antes de cualquier operación Azure pendiente, y endurecer `Test-EnvironmentPrerequisites.ps1` para validar referencias aprobadas de costo y recuperación en vez de aceptar valores no vacíos; agregar pruebas de rechazo per FR-012 (partial).
+- [ ] T052 Implementar `scripts\environments\Test-EnvironmentIsolation.ps1` para repetir con identidades reales las comprobaciones Blob, SQL y Key Vault de acceso propio y denegación cruzada, usando datos sintéticos y sin exponer secretos; verificar que staging no use datos reales per SC-011 (partial).
+- [X] T053 Consolidar los workflows en una única ruta GitHub Actions: PR con pruebas sin despliegue, `main` a staging y promoción manual de producción del mismo artefacto inmutable; retirar o desactivar las rutas competidoras de publicación directa per FR-019 (contradicts). Pruebas estaticas locales verificadas; despliegues siguen bloqueados por el gate y requieren configurar/probar los environments protegidos.
+- [ ] T054 Crear y verificar el bundle de migración y su ejecución serializada después del despliegue de cada entorno; impedir tráfico/jobs dependientes de esquema hasta el éxito, detener la promoción ante fallos y agregar pruebas SQL Server para los casos de éxito y fallo per FR-020 (missing).
+- [ ] T055 Ensayar y documentar recuperación a una base nueva, sin rollback destructivo automático, y registrar una ejecución end-to-end en staging que verifique bloqueos ante fallos, aprobación manual y hash idéntico antes de cualquier publicación productiva autorizada per FR-010 (partial).

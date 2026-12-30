@@ -43,6 +43,8 @@ builder.Services.AddControllers().AddJsonOptions(options =>
 });
 builder.Services.AddApplication();
 builder.Services.AddSingleton(credential);
+// Monthly checkout reads MonthlyPayments:Enabled and remains disabled by default.
+// The service key and incident cursor key must come from user-secrets or Key Vault.
 builder.Services.AddInfrastructure();
 builder.Services.AddCekideAuthentication();
 builder.Services.AddCekideAuthorization();

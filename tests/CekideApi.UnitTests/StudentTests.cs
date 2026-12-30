@@ -81,6 +81,20 @@ public class StudentTests
     }
 
     [Fact]
+    public void Activate_reenables_an_inactive_student_without_losing_data()
+    {
+        var student = NewStudent(planId: 7);
+        student.Deactivate();
+
+        student.Activate();
+
+        Assert.True(student.IsActive);
+        Assert.Equal("ana@example.com", student.Email);
+        Assert.Equal(7, student.PlanId);
+        Assert.Equal(Today, student.MonthlyMembershipStartedOn);
+    }
+
+    [Fact]
     public void A_student_created_with_a_plan_starts_the_monthly_membership_today()
     {
         var student = NewStudent(planId: 3);
