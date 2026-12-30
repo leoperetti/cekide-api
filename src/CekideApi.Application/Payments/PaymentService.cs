@@ -157,6 +157,12 @@ public sealed class PaymentService(
         if (kind == PaymentKind.Monthly)
         {
             var payment = await RequireMonthlyAsync(paymentId, cancellationToken);
+            if (string.Equals(payment.RegisteredBy, "system", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ConflictException(
+                    "A payment credited by Mercado Pago cannot be voided locally. Resolve the payment incident or provider refund first.");
+            }
+
             var before = Snapshot(payment);
             payment.Void();
             payments.AddHistory(PaymentHistory.Record(kind, payment.Id, PaymentAction.Voided, before, Snapshot(payment), actor, now));

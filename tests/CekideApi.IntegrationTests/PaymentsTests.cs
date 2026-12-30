@@ -80,14 +80,14 @@ public class PaymentsTests : ApiTestBase
         var created = history[0];
         Assert.Equal(JsonValueKind.Null, created.GetProperty("old_values").ValueKind);
         Assert.Equal(15000m, created.GetProperty("new_values").GetProperty("amount").GetDecimal());
-        Assert.Equal("teacher-1", created.GetProperty("performed_by").GetString());
+        Assert.Equal("teacher-1@example.com", created.GetProperty("performed_by").GetString());
 
         var modified = history[1];
         Assert.Equal(15000m, modified.GetProperty("old_values").GetProperty("amount").GetDecimal());
         Assert.Equal("2026-11-05", modified.GetProperty("old_values").GetProperty("paid_on").GetString());
         Assert.Equal(16000m, modified.GetProperty("new_values").GetProperty("amount").GetDecimal());
         Assert.Equal("2026-11-04", modified.GetProperty("new_values").GetProperty("paid_on").GetString());
-        Assert.Equal("owner-1", modified.GetProperty("performed_by").GetString());
+        Assert.Equal("owner-1@example.com", modified.GetProperty("performed_by").GetString());
         Assert.Equal(Factory.Clock.UtcNow.UtcDateTime, modified.GetProperty("performed_at").GetDateTime().ToUniversalTime());
     }
 
@@ -103,7 +103,7 @@ public class PaymentsTests : ApiTestBase
         Assert.Equal(new[] { "created", "voided" }, history.Select(h => h.GetProperty("action").GetString()));
         Assert.Equal("paid", history[1].GetProperty("old_values").GetProperty("status").GetString());
         Assert.Equal("voided", history[1].GetProperty("new_values").GetProperty("status").GetString());
-        Assert.Equal("owner-1", history[1].GetProperty("performed_by").GetString());
+        Assert.Equal("owner-1@example.com", history[1].GetProperty("performed_by").GetString());
     }
 
     [Fact]

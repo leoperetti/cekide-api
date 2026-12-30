@@ -23,13 +23,13 @@ public class PaymentsController(PaymentService payments) : ControllerBase
     [HttpPut("{paymentId:int}")]
     public async Task<ActionResult<PaymentDto>> Modify(
         int paymentId, ModifyPaymentRequest request, CancellationToken cancellationToken, [FromQuery] PaymentKind kind = PaymentKind.Monthly) =>
-        Ok(await payments.ModifyAsync(kind, paymentId, request, User.GetActor(), cancellationToken));
+        Ok(await payments.ModifyAsync(kind, paymentId, request, User.GetAuditActor(), cancellationToken));
 
     [HttpDelete("{paymentId:int}")]
     public async Task<IActionResult> Void(
         int paymentId, CancellationToken cancellationToken, [FromQuery] PaymentKind kind = PaymentKind.Monthly)
     {
-        await payments.VoidAsync(kind, paymentId, User.GetActor(), cancellationToken);
+        await payments.VoidAsync(kind, paymentId, User.GetAuditActor(), cancellationToken);
         return NoContent();
     }
 

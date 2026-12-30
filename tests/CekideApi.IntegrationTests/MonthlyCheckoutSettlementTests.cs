@@ -74,6 +74,31 @@ public class MonthlyCheckoutSettlementTests : ApiTestBase
     }
 
     [Fact]
+    public async Task Provider_payment_cannot_be_voided_locally()
+    {
+        Factory.Clock.SetBuenosAiresDate(2026, 11, 1);
+        var plan = await CreatePlanAsync();
+        await CreateStudentAsync(
+            email: "student-1@example.com", planId: plan.GetProperty("id").GetInt32());
+        await Student.PostAsync("/api/gym/me/payments/monthly/2026-11/checkout", null);
+
+        Factory.Clock.Set(Factory.Clock.UtcNow.AddSeconds(31));
+        await Factory.RunMonthlyCheckoutRecoveryAsync();
+
+        var payment = await Factory.WithDbAsync(db =>
+            Task.FromResult(db.MonthlyPayments.Single()));
+        var response = await Owner.DeleteAsync($"/api/gym/payments/{payment.Id}?kind=monthly");
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var stored = await Factory.WithDbAsync(db =>
+            Task.FromResult(db.MonthlyPayments.Single()));
+        Assert.Equal(PaymentStatus.Paid, stored.Status);
+        Assert.Equal(MonthlyCheckoutState.Applied,
+            await Factory.WithDbAsync(db =>
+                Task.FromResult(db.MonthlyCheckoutAttempts.Single().State)));
+    }
+
+    [Fact]
     public async Task Refunded_approval_is_not_applied_and_creates_one_deduplicated_incident()
     {
         Factory.Clock.SetBuenosAiresDate(2026, 11, 1);
