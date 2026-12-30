@@ -31,6 +31,9 @@ coverage.*
 *.coverage
 *.coveragexml
 
+# Accidental nested clone of this repository
+/cekide-api/
+
 # OS files
 .DS_Store
 Thumbs.db
