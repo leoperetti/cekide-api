@@ -42,6 +42,11 @@ public sealed class ErrorHandlingMiddleware(RequestDelegate next, ILogger<ErrorH
                 problem.Extensions["code"] = attendance.Code;
                 context.Response.Headers.CacheControl = "no-store";
             }
+            if (exception is CekideApi.Application.Payments.CheckoutUnavailableException unavailable &&
+                !string.IsNullOrWhiteSpace(unavailable.RetryAfter))
+            {
+                context.Response.Headers["Retry-After"] = unavailable.RetryAfter;
+            }
 
             if (context.Request.Path.StartsWithSegments("/api/gym/shifts") ||
                 context.Request.Path.StartsWithSegments("/api/gym/attendance-notifications") ||
@@ -70,6 +75,10 @@ public sealed class ErrorHandlingMiddleware(RequestDelegate next, ILogger<ErrorH
         ConflictException => (StatusCodes.Status409Conflict, "Conflict", exception.Message),
         PayloadTooLargeException => (StatusCodes.Status413PayloadTooLarge, "Payload Too Large", exception.Message),
         UpstreamServiceException => (StatusCodes.Status502BadGateway, "Bad Gateway", exception.Message),
+        CekideApi.Application.Payments.CheckoutUnavailableException unavailable =>
+            (unavailable.StatusCode,
+                Microsoft.AspNetCore.WebUtilities.ReasonPhrases.GetReasonPhrase(unavailable.StatusCode),
+                "The payment provider is temporarily unavailable."),
         _ => (StatusCodes.Status500InternalServerError, "Internal Server Error", "An unexpected error occurred.")
     };
 }

@@ -7,4 +7,6 @@ public interface IUnitOfWork
 
     /// <summary>Runs several saves atomically (used when an audit row needs the generated id of the audited row).</summary>
     Task ExecuteInTransactionAsync(Func<Task> action, CancellationToken cancellationToken = default);
+
+    void ClearTrackedChanges();
 }

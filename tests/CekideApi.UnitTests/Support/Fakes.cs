@@ -26,6 +26,10 @@ public sealed class FakeUnitOfWork : IUnitOfWork
     }
 
     public async Task ExecuteInTransactionAsync(Func<Task> action, CancellationToken cancellationToken = default) => await action();
+
+    public void ClearTrackedChanges()
+    {
+    }
 }
 
 internal static class EntityIds

@@ -31,7 +31,12 @@ public sealed class GymShift : Entity
 
     public DateTime? CancelledAt { get; private set; }
 
-    public static GymShift Create(DateOnly localDate, TimeOnly startsAt, string? createdBy, DateTimeOffset now)
+    public static GymShift Create(
+        DateOnly localDate,
+        TimeOnly startsAt,
+        string? createdBy,
+        DateTimeOffset now,
+        TimeOnly endsAt)
     {
         var actor = NormalizeActor(createdBy);
         if (localDate == default || !GymCalendar.IsRecoveryWeekday(localDate))
@@ -44,7 +49,11 @@ public sealed class GymShift : Entity
             throw new DomainValidationException("A shift start time must have minute precision.");
         }
 
-        var endsAt = startsAt.AddHours(1);
+        if (endsAt.Ticks % TimeSpan.TicksPerMinute != 0)
+        {
+            throw new DomainValidationException("A shift end time must have minute precision.");
+        }
+
         if (endsAt <= startsAt)
         {
             throw new DomainValidationException("A shift must end within the same local date.");
@@ -63,6 +72,29 @@ public sealed class GymShift : Entity
             Status = GymShiftStatus.Open,
             CreatedBy = actor
         };
+    }
+
+    public void UpdateSchedule(DateOnly localDate, TimeOnly startsAt, TimeOnly endsAt)
+    {
+        if (localDate == default || !GymCalendar.IsRecoveryWeekday(localDate))
+        {
+            throw new DomainValidationException("A shift must be scheduled on a weekday.");
+        }
+
+        if (startsAt.Ticks % TimeSpan.TicksPerMinute != 0 ||
+            endsAt.Ticks % TimeSpan.TicksPerMinute != 0)
+        {
+            throw new DomainValidationException("Shift times must have minute precision.");
+        }
+
+        if (endsAt <= startsAt)
+        {
+            throw new DomainValidationException("A shift must end within the same local date.");
+        }
+
+        LocalDate = localDate;
+        StartsAt = startsAt;
+        EndsAt = endsAt;
     }
 
     public bool IsFinished(DateTimeOffset utcNow)

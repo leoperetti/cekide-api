@@ -186,6 +186,8 @@ public sealed partial class Student : Entity
     public int? PlanIdOn(DateOnly day) =>
         PendingPlanId is not null && PendingPlanEffectiveFrom is { } from && day >= from ? PendingPlanId : PlanId;
 
+    public void Activate() => IsActive = true;
+
     public void Deactivate() => IsActive = false;
 
     /// <summary>Links the authcraft identity ("sub"); linking the same identity again is a no-op.</summary>

@@ -83,6 +83,17 @@ public sealed class StudentService(
         await recoveryAccrual.CaptureCurrentWeekForStudentAsync(studentId, cancellationToken);
     }
 
+    public async Task ActivateAsync(int studentId, CancellationToken cancellationToken = default)
+    {
+        await attendanceTransaction.ExecuteForStudentAsync(studentId, async token =>
+        {
+            var student = await RequireAsync(studentId, token);
+            student.Activate();
+            return true;
+        }, cancellationToken);
+        await recoveryAccrual.CaptureCurrentWeekForStudentAsync(studentId, cancellationToken);
+    }
+
     private DateOnly Today() => GymCalendar.Today(clock.UtcNow);
 
     private async Task<Student> RequireAsync(int studentId, CancellationToken cancellationToken) =>

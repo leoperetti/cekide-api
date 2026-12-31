@@ -32,6 +32,9 @@ public static class DependencyInjection
         services.AddScoped<RecoveryStateService>();
         services.AddScoped<RecoveryAvailabilityService>();
         services.AddScoped<RecoveryReservationService>();
+        services.AddScoped<MonthlyCheckoutService>();
+        services.AddScoped<MonthlyCheckoutSettlementService>();
+        services.AddScoped<PaymentIncidentService>();
         return services;
     }
 }

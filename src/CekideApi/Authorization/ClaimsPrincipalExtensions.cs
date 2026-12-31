@@ -16,6 +16,10 @@ public static class ClaimsPrincipalExtensions
     public static string? GetEmail(this ClaimsPrincipal user) =>
         user.FindFirstValue(ClaimTypes.Email) ?? user.FindFirstValue("email");
 
+    /// <summary>The readable actor to persist in user-facing audit history.</summary>
+    public static string GetAuditActor(this ClaimsPrincipal user) =>
+        user.GetEmail() ?? user.GetActor();
+
     /// <summary>The caller's access token, forwarded to authcraft-api when acting on their behalf.</summary>
     public static string GetBearerToken(this HttpRequest request) =>
         AuthenticationHeaderValue.TryParse(request.Headers.Authorization, out var header)

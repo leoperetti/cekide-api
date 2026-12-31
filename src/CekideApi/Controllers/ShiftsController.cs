@@ -39,6 +39,24 @@ public sealed class ShiftsController(ShiftService shifts) : ControllerBase
         return Ok(await shifts.CancelAsync(shiftId, User.GetSubject(), cancellationToken));
     }
 
+    [HttpPut("{shiftId:int}")]
+    public async Task<ActionResult<GymShiftDto>> Update(
+        int shiftId,
+        UpdateShiftRequest request,
+        CancellationToken cancellationToken)
+    {
+        Response.Headers.CacheControl = "no-store";
+        return Ok(await shifts.UpdateAsync(shiftId, request, User.GetSubject(), cancellationToken));
+    }
+
+    [HttpDelete("{shiftId:int}")]
+    public async Task<IActionResult> Delete(int shiftId, CancellationToken cancellationToken)
+    {
+        Response.Headers.CacheControl = "no-store";
+        await shifts.DeleteAsync(shiftId, User.GetSubject(), cancellationToken);
+        return NoContent();
+    }
+
     [HttpGet("{shiftId:int}/occupancy")]
     public async Task<ActionResult<ShiftOccupancyDto>> Occupancy(int shiftId, CancellationToken cancellationToken)
     {

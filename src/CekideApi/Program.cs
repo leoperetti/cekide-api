@@ -9,6 +9,7 @@ using CekideApi.Authorization;
 using CekideApi.Configuration;
 using CekideApi.Cors;
 using CekideApi.Infrastructure;
+using CekideApi.Infrastructure.Persistence;
 using CekideApi.Middleware;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -43,6 +44,8 @@ builder.Services.AddControllers().AddJsonOptions(options =>
 });
 builder.Services.AddApplication();
 builder.Services.AddSingleton(credential);
+// Monthly checkout reads MonthlyPayments:Enabled and remains disabled by default.
+// The service key and incident cursor key must come from user-secrets or Key Vault.
 builder.Services.AddInfrastructure();
 builder.Services.AddCekideAuthentication();
 builder.Services.AddCekideAuthorization();
@@ -104,6 +107,22 @@ app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
+app.MapGet("/health/live", () => Results.Ok(new
+{
+    status = "healthy",
+    version = typeof(Program).Assembly.GetName().Version?.ToString() ?? "unknown"
+}));
+app.MapGet("/health/ready", async (
+    CekideDbContext database,
+    CancellationToken cancellationToken) =>
+{
+    if (!await database.Database.CanConnectAsync(cancellationToken))
+    {
+        return Results.Json(new { status = "unhealthy" }, statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+
+    return Results.Ok(new { status = "healthy" });
+});
 app.MapControllers();
 
 app.Run();

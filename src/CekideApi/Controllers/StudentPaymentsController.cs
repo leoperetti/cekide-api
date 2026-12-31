@@ -19,7 +19,7 @@ public class StudentPaymentsController(PaymentService payments) : ControllerBase
     public async Task<ActionResult<PaymentDto>> Register(
         int studentId, RegisterPaymentRequest request, CancellationToken cancellationToken)
     {
-        var payment = await payments.RegisterAsync(studentId, request, User.GetActor(), cancellationToken);
+        var payment = await payments.RegisterAsync(studentId, request, User.GetAuditActor(), cancellationToken);
         var kind = payment.Kind == PaymentKind.Monthly ? "monthly" : "pass";
         return Created($"/api/gym/payments/{payment.Id}/history?kind={kind}", payment);
     }

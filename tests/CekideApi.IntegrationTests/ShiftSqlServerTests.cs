@@ -57,13 +57,17 @@ public sealed class ShiftSqlServerTests : IAsyncLifetime
         {
             await start.Task;
             return await CaptureAsync(() =>
-                serviceA.CreateAsync(new CreateShiftRequest(new DateOnly(2026, 11, 3), new TimeOnly(18, 0)), "teacher-a"));
+                serviceA.CreateAsync(
+                    new CreateShiftRequest(new DateOnly(2026, 11, 3), new TimeOnly(18, 0), new TimeOnly(19, 0)),
+                    "teacher-a"));
         });
         var two = Task.Run(async () =>
         {
             await start.Task;
             return await CaptureAsync(() =>
-                serviceB.CreateAsync(new CreateShiftRequest(new DateOnly(2026, 11, 3), new TimeOnly(18, 30)), "teacher-b"));
+                serviceB.CreateAsync(
+                    new CreateShiftRequest(new DateOnly(2026, 11, 3), new TimeOnly(18, 30), new TimeOnly(19, 30)),
+                    "teacher-b"));
         });
         start.SetResult();
 
@@ -178,7 +182,7 @@ public sealed class ShiftSqlServerTests : IAsyncLifetime
         _clock.SetBuenosAiresDate(2026, 11, 2);
         await using var context = CreateContext();
         return (await CreateShiftService(context).CreateAsync(
-            new CreateShiftRequest(date, new TimeOnly(18, 0)), "teacher")).Id;
+            new CreateShiftRequest(date, new TimeOnly(18, 0), new TimeOnly(19, 0)), "teacher")).Id;
     }
 
     private async Task<List<int>> CreateStudentsAsync(int count)

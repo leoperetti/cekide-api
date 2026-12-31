@@ -19,14 +19,15 @@ public sealed class ShiftsTests : ApiTestBase
         var response = await Teacher.PostAsJsonAsync("/api/gym/shifts", new
         {
             local_date = "2026-11-03",
-            starts_at = "18:00"
+            starts_at = "07:30",
+            ends_at = "09:00"
         });
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
         var shift = await ReadAsync(response);
         var shiftId = shift.GetProperty("id").GetInt32();
-        Assert.Equal("19:00:00", shift.GetProperty("ends_at").GetString());
+        Assert.Equal("09:00:00", shift.GetProperty("ends_at").GetString());
         Assert.Equal(12, shift.GetProperty("capacity").GetInt32());
 
         response = await Teacher.PostAsJsonAsync(
@@ -76,14 +77,16 @@ public sealed class ShiftsTests : ApiTestBase
         var response = await Teacher.PostAsJsonAsync("/api/gym/shifts", new
         {
             local_date = "2026-11-03",
-            starts_at = "18:00"
+            starts_at = "18:00",
+            ends_at = "19:00"
         });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
 
         response = await Teacher.PostAsJsonAsync("/api/gym/shifts", new
         {
             local_date = "2026-11-03",
-            starts_at = "18:30"
+            starts_at = "18:30",
+            ends_at = "19:30"
         });
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         Assert.Equal("shift_overlap", (await ReadAsync(response)).GetProperty("code").GetString());
@@ -91,14 +94,16 @@ public sealed class ShiftsTests : ApiTestBase
         response = await Teacher.PostAsJsonAsync("/api/gym/shifts", new
         {
             local_date = "2026-11-07",
-            starts_at = "18:00"
+            starts_at = "18:00",
+            ends_at = "19:00"
         });
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
 
         response = await Teacher.PostAsJsonAsync("/api/gym/shifts", new
         {
             local_date = "2026-10-30",
-            starts_at = "18:00"
+            starts_at = "18:00",
+            ends_at = "19:00"
         });
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
 
@@ -106,7 +111,8 @@ public sealed class ShiftsTests : ApiTestBase
         var shift = (await ReadAsync(await Teacher.PostAsJsonAsync("/api/gym/shifts", new
         {
             local_date = "2026-11-04",
-            starts_at = "18:00"
+            starts_at = "18:00",
+            ends_at = "19:00"
         }))).GetProperty("id").GetInt32();
         var first = await Teacher.PostAsJsonAsync(
             $"/api/gym/shifts/{shift}/habitual-occupancies", new { student_id = studentId });
@@ -115,6 +121,87 @@ public sealed class ShiftsTests : ApiTestBase
 
         Assert.Equal(HttpStatusCode.Created, first.StatusCode);
         Assert.Equal(HttpStatusCode.OK, duplicate.StatusCode);
+    }
+
+    [Fact]
+    public async Task Shift_creation_rejects_an_end_time_before_the_start()
+    {
+        Factory.Clock.SetBuenosAiresDate(2026, 11, 2);
+        var response = await Teacher.PostAsJsonAsync("/api/gym/shifts", new
+        {
+            local_date = "2026-11-03",
+            starts_at = "18:00",
+            ends_at = "17:30"
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Staff_can_edit_and_delete_an_uncommitted_future_shift()
+    {
+        Factory.Clock.SetBuenosAiresDate(2026, 11, 2);
+        var created = await Teacher.PostAsJsonAsync("/api/gym/shifts", new
+        {
+            local_date = "2026-11-03",
+            starts_at = "18:00",
+            ends_at = "19:00"
+        });
+        var shift = await ReadAsync(created);
+        var shiftId = shift.GetProperty("id").GetInt32();
+
+        var updated = await Teacher.PutAsJsonAsync($"/api/gym/shifts/{shiftId}", new
+        {
+            local_date = "2026-11-04",
+            starts_at = "19:30",
+            ends_at = "21:00"
+        });
+
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+        var updatedShift = await ReadAsync(updated);
+        Assert.Equal("19:30:00", updatedShift.GetProperty("starts_at").GetString());
+        Assert.Equal("21:00:00", updatedShift.GetProperty("ends_at").GetString());
+
+        var deleted = await Teacher.DeleteAsync($"/api/gym/shifts/{shiftId}");
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        Assert.Empty((await ReadAsync(await Teacher.GetAsync("/api/gym/shifts?period=2026-11")))
+            .EnumerateArray());
+    }
+
+    [Fact]
+    public async Task A_committed_shift_cannot_be_edited_or_deleted()
+    {
+        Factory.Clock.SetBuenosAiresDate(2026, 11, 2);
+        var studentId = await CreateStudentIdAsync();
+        var created = await Teacher.PostAsJsonAsync("/api/gym/shifts", new
+        {
+            local_date = "2026-11-03",
+            starts_at = "18:00",
+            ends_at = "19:00"
+        });
+        var shiftId = (await ReadAsync(created)).GetProperty("id").GetInt32();
+        await Teacher.PostAsJsonAsync(
+            $"/api/gym/shifts/{shiftId}/habitual-occupancies",
+            new { student_id = studentId });
+
+        var timeUpdate = await Teacher.PutAsJsonAsync($"/api/gym/shifts/{shiftId}", new
+        {
+            local_date = "2026-11-03",
+            starts_at = "18:30",
+            ends_at = "20:30"
+        });
+        var updated = await Teacher.PutAsJsonAsync($"/api/gym/shifts/{shiftId}", new
+        {
+            local_date = "2026-11-04",
+            starts_at = "19:30",
+            ends_at = "21:00"
+        });
+        var deleted = await Teacher.DeleteAsync($"/api/gym/shifts/{shiftId}");
+
+        Assert.Equal(HttpStatusCode.OK, timeUpdate.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, updated.StatusCode);
+        Assert.Equal("shift_committed", (await ReadAsync(updated)).GetProperty("code").GetString());
+        Assert.Equal(HttpStatusCode.Conflict, deleted.StatusCode);
     }
 
     [Fact]
@@ -133,11 +220,21 @@ public sealed class ShiftsTests : ApiTestBase
 
         Assert.Equal(HttpStatusCode.Forbidden, (await Student.GetAsync("/api/gym/shifts?period=2026-11")).StatusCode);
         var ownerResponse = await Owner.PostAsJsonAsync(
-            "/api/gym/shifts", new { local_date = "2026-11-03", starts_at = "18:00" });
+            "/api/gym/shifts", new
+            {
+                local_date = "2026-11-03",
+                starts_at = "18:00",
+                ends_at = "19:00"
+            });
         Assert.Equal(HttpStatusCode.Created, ownerResponse.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await kiosk.GetAsync("/api/gym/shifts?period=2026-11")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await kiosk.PostAsJsonAsync(
-            "/api/gym/shifts", new { local_date = "2026-11-03", starts_at = "19:00" })).StatusCode);
+            "/api/gym/shifts", new
+            {
+                local_date = "2026-11-03",
+                starts_at = "19:00",
+                ends_at = "20:00"
+            })).StatusCode);
     }
 
     [Fact]
@@ -148,7 +245,8 @@ public sealed class ShiftsTests : ApiTestBase
         var shiftResponse = await Teacher.PostAsJsonAsync("/api/gym/shifts", new
         {
             local_date = "2026-11-03",
-            starts_at = "18:00"
+            starts_at = "18:00",
+            ends_at = "19:00"
         });
         Assert.Equal(HttpStatusCode.Created, shiftResponse.StatusCode);
         var shiftId = (await ReadAsync(shiftResponse)).GetProperty("id").GetInt32();

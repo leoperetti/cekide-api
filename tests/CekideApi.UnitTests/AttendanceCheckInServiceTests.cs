@@ -290,6 +290,18 @@ public class AttendanceCheckInServiceTests
         public Task<GymShift> CreateAsync(GymShift shift, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
+        public Task<GymShift> UpdateAsync(
+            int id,
+            DateOnly localDate,
+            TimeOnly startsAt,
+            TimeOnly endsAt,
+            DateTimeOffset now,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task DeleteAsync(int id, DateTimeOffset now, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
         public Task<GymShift> CancelAsync(
             int id,
             string actor,

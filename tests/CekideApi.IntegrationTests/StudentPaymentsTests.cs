@@ -44,7 +44,7 @@ public class StudentPaymentsTests : ApiTestBase
         Assert.Equal(15000m, payment.GetProperty("amount").GetDecimal());
         Assert.Equal("paid", payment.GetProperty("status").GetString());
         Assert.Equal("2026-11-05", payment.GetProperty("paid_on").GetString());
-        Assert.Equal("teacher-1", payment.GetProperty("registered_by").GetString());
+        Assert.Equal("teacher-1@example.com", payment.GetProperty("registered_by").GetString());
     }
 
     [Fact]

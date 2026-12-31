@@ -150,6 +150,74 @@ public sealed class ShiftRepository(CekideDbContext context) : IShiftRepository
         }
     }
 
+    public async Task<GymShift> UpdateAsync(
+        int id,
+        DateOnly localDate,
+        TimeOnly startsAt,
+        TimeOnly endsAt,
+        DateTimeOffset now,
+        CancellationToken cancellationToken = default)
+    {
+        var existing = await context.GymShifts.AsNoTracking()
+                           .FirstOrDefaultAsync(candidate => candidate.Id == id, cancellationToken)
+                       ?? throw new NotFoundException($"Shift {id} was not found.");
+
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        var scheduleDates = new[] { existing.LocalDate, localDate }.Distinct().Order();
+        foreach (var date in scheduleDates)
+        {
+            await AcquireLockAsync($"cekide:shift-schedule:{date:yyyyMMdd}", transaction, cancellationToken);
+        }
+        await AcquireLockAsync($"cekide:shift:{id}", transaction, cancellationToken);
+
+        var shift = await context.GymShifts.FirstOrDefaultAsync(candidate => candidate.Id == id, cancellationToken)
+                    ?? throw new NotFoundException($"Shift {id} was not found.");
+        EnsureFutureAndOpen(shift, now);
+        await EnsureEditableAsync(id, shift.LocalDate, localDate, cancellationToken);
+
+        var overlaps = await context.GymShifts.AnyAsync(candidate =>
+            candidate.Id != id &&
+            candidate.LocalDate == localDate &&
+            candidate.Status == GymShiftStatus.Open &&
+            candidate.StartsAt < endsAt &&
+            candidate.EndsAt > startsAt,
+            cancellationToken);
+        if (overlaps)
+        {
+            throw new AttendanceException(409, "shift_overlap", "The shift overlaps an existing open shift.");
+        }
+
+        shift.UpdateSchedule(localDate, startsAt, endsAt);
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return shift;
+        }
+        catch (DbUpdateException exception) when (IsUniqueViolation(exception))
+        {
+            throw new AttendanceException(409, "shift_overlap", "A shift already exists at that time.");
+        }
+    }
+
+    public async Task DeleteAsync(int id, DateTimeOffset now, CancellationToken cancellationToken = default)
+    {
+        var existing = await context.GymShifts.AsNoTracking()
+                           .FirstOrDefaultAsync(candidate => candidate.Id == id, cancellationToken)
+                       ?? throw new NotFoundException($"Shift {id} was not found.");
+
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await AcquireLockAsync($"cekide:shift-schedule:{existing.LocalDate:yyyyMMdd}", transaction, cancellationToken);
+        await AcquireLockAsync($"cekide:shift:{id}", transaction, cancellationToken);
+        var shift = await context.GymShifts.FirstOrDefaultAsync(candidate => candidate.Id == id, cancellationToken)
+                    ?? throw new NotFoundException($"Shift {id} was not found.");
+        EnsureFutureAndOpen(shift, now);
+        await EnsureUncommittedAsync(id, cancellationToken);
+        context.GymShifts.Remove(shift);
+        await context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
     public async Task<GymShift> CancelAsync(
         int id,
         string actor,
@@ -406,6 +474,65 @@ public sealed class ShiftRepository(CekideDbContext context) : IShiftRepository
         }
 
         EnsureNotStarted(shift, now);
+    }
+
+    private async Task EnsureUncommittedAsync(int shiftId, CancellationToken cancellationToken)
+    {
+        var committed =
+            await context.ShiftHabitualOccupancies.AnyAsync(
+                occupancy => occupancy.ShiftId == shiftId,
+                cancellationToken) ||
+            await context.RecoveryReservations.AnyAsync(
+                reservation => reservation.ShiftId == shiftId,
+                cancellationToken) ||
+            await context.Attendances.AnyAsync(
+                attendance => attendance.ShiftId == shiftId,
+                cancellationToken);
+        if (committed)
+        {
+            throw new AttendanceException(
+                409,
+                "shift_committed",
+                "A shift with occupancies, reservations, or attendance cannot be edited or deleted.");
+        }
+    }
+
+    private async Task EnsureEditableAsync(
+        int shiftId,
+        DateOnly currentDate,
+        DateOnly requestedDate,
+        CancellationToken cancellationToken)
+    {
+        var hasAttendance = await context.Attendances.AnyAsync(
+            attendance => attendance.ShiftId == shiftId,
+            cancellationToken);
+        if (hasAttendance)
+        {
+            throw new AttendanceException(
+                409,
+                "shift_has_attendance",
+                "A shift with attendance cannot be edited.");
+        }
+
+        if (currentDate == requestedDate)
+        {
+            return;
+        }
+
+        var hasPlannedPeople =
+            await context.ShiftHabitualOccupancies.AnyAsync(
+                occupancy => occupancy.ShiftId == shiftId,
+                cancellationToken) ||
+            await context.RecoveryReservations.AnyAsync(
+                reservation => reservation.ShiftId == shiftId,
+                cancellationToken);
+        if (hasPlannedPeople)
+        {
+            throw new AttendanceException(
+                409,
+                "shift_committed",
+                "A shift with occupancies or reservations cannot change date.");
+        }
     }
 
     private static void EnsureNotStarted(GymShift shift, DateTimeOffset now)
