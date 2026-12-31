@@ -54,11 +54,25 @@ try {
 
     Push-Location $repositoryRoot
     try {
+        & dotnet restore 'cekide-api.slnx' --runtime $Runtime
+        if ($LASTEXITCODE -ne 0) {
+            throw "dotnet restore failed for release runtime $Runtime."
+        }
+
         & dotnet publish 'src\CekideApi\CekideApi.csproj' `
             --configuration Release `
+            --no-restore `
             --output $apiDirectory
         if ($LASTEXITCODE -ne 0) {
             throw 'dotnet publish failed while building the release API package.'
+        }
+
+        & dotnet build 'src\CekideApi\CekideApi.csproj' `
+            --configuration Release `
+            --no-restore `
+            --runtime $Runtime
+        if ($LASTEXITCODE -ne 0) {
+            throw "dotnet build failed for migration bundle runtime $Runtime."
         }
 
         & dotnet ef migrations bundle `
@@ -81,7 +95,9 @@ try {
     Compress-Archive -Path (Join-Path $apiDirectory '*') -DestinationPath $apiPackage
     $bundlePackage = Join-Path $artifactDirectory 'cekide-migrations'
     Copy-Item -LiteralPath $migrationBundle -Destination $bundlePackage
-    if ($Runtime -eq 'linux-x64') {
+    if ($Runtime -eq 'linux-x64' -and
+        [System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform(
+            [System.Runtime.InteropServices.OSPlatform]::Linux)) {
         & chmod +x $bundlePackage
         if ($LASTEXITCODE -ne 0) {
             throw 'Unable to mark the Linux migration bundle as executable.'
