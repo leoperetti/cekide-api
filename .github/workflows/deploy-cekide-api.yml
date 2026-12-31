@@ -5,6 +5,16 @@ on:
     branches: [main]
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Environment to deploy manually
+        type: choice
+        required: true
+        default: staging
+        options:
+          - staging
+          - production
 
 permissions:
   contents: read
@@ -59,7 +69,7 @@ jobs:
         run: ./scripts/deployment/Test-EnvironmentDeployment.ps1
 
   build:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -83,7 +93,7 @@ jobs:
           retention-days: 30
 
   staging:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CEKIDE_DEPLOYMENTS_ENABLED == 'true'
+    if: github.ref == 'refs/heads/main' && vars.CEKIDE_DEPLOYMENTS_ENABLED == 'true' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.target == 'staging'))
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -104,10 +114,32 @@ jobs:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Resolve Staging migration connection from Key Vault
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $runtimeConnection = az keyvault secret show `
+            --vault-name cekide-key-vault-staging `
+            --name CekideDatabaseConnectionString `
+            --query value `
+            --output tsv
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($runtimeConnection)) {
+            throw 'The Staging database connection is unavailable from Key Vault.'
+          }
+          $migrationConnection = $runtimeConnection.Replace(
+            'Authentication=Active Directory Managed Identity',
+            'Authentication=Active Directory Default')
+          if ($migrationConnection -cne $runtimeConnection -and
+              $migrationConnection -notmatch 'Authentication=Active Directory Default') {
+            throw 'The Staging vault connection is not compatible with the migration publisher.'
+          }
+          Write-Output "::add-mask::$migrationConnection"
+          "CekideDatabaseConnectionString=$migrationConnection" | Add-Content -Path $env:GITHUB_ENV
+          $runtimeConnection = $null
+          $migrationConnection = $null
       - name: Deploy, migrate, and validate staging
         shell: pwsh
         env:
-          CekideDatabaseConnectionString: "Server=tcp:cekide.database.windows.net,1433;Initial Catalog=cekide-db-staging;Encrypt=True;Authentication=Active Directory Default;TrustServerCertificate=False"
           GITHUB_RUN_ID: ${{ github.run_id }}
           GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
           READINESS_URI: ${{ vars.STAGING_READINESS_URI }}
@@ -118,8 +150,8 @@ jobs:
             -ReadinessUri $env:READINESS_URI
 
   production:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CEKIDE_DEPLOYMENTS_ENABLED == 'true'
-    needs: staging
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.target == 'production' && vars.CEKIDE_DEPLOYMENTS_ENABLED == 'true'
+    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: production
@@ -139,10 +171,32 @@ jobs:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Resolve Production migration connection from Key Vault
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $runtimeConnection = az keyvault secret show `
+            --vault-name cekide-key-vault-prod `
+            --name CekideDatabaseConnectionString `
+            --query value `
+            --output tsv
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($runtimeConnection)) {
+            throw 'The Production database connection is unavailable from Key Vault.'
+          }
+          $migrationConnection = $runtimeConnection.Replace(
+            'Authentication=Active Directory Managed Identity',
+            'Authentication=Active Directory Default')
+          if ($migrationConnection -cne $runtimeConnection -and
+              $migrationConnection -notmatch 'Authentication=Active Directory Default') {
+            throw 'The Production vault connection is not compatible with the migration publisher.'
+          }
+          Write-Output "::add-mask::$migrationConnection"
+          "CekideDatabaseConnectionString=$migrationConnection" | Add-Content -Path $env:GITHUB_ENV
+          $runtimeConnection = $null
+          $migrationConnection = $null
       - name: Deploy, migrate, and validate production
         shell: pwsh
         env:
-          CekideDatabaseConnectionString: "Server=tcp:cekide.database.windows.net,1433;Initial Catalog=cekide-db;Encrypt=True;Authentication=Active Directory Default;TrustServerCertificate=False"
           GITHUB_RUN_ID: ${{ github.run_id }}
           GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
           READINESS_URI: ${{ vars.PRODUCTION_READINESS_URI }}

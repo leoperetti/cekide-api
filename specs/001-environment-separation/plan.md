@@ -76,8 +76,8 @@ carga esperada y revisar el presupuesto antes de provisionar.
   con prefijos fijos. Por decisión del usuario, cada identidad requiere una condición
   ABAC que limite lectura, escritura, listado y borrado a su prefijo; el filtrado de rutas
   de la API por sí solo no autoriza acceso. No usar claves de cuenta compartidas.
-- Un push/merge a `main` publica primero a staging; production requiere aprobación manual
-  protegida y recibe el mismo artefacto validado.
+- Un push/merge a `main` publica Staging. Production requiere un `workflow_dispatch`
+  explícito y aprobación protegida.
 - No habilitar publicación automática directa a producción desde más de un workflow.
 
 **Scale/Scope**: Tres entornos de una API existente; dos Web Apps alojadas en Azure.

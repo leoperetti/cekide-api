@@ -95,13 +95,29 @@ if (-not $productionJobMatch.Success) {
     throw 'Production deployment job is missing.'
 }
 $productionJob = $productionJobMatch.Groups['body'].Value
-Test-Case 'workflow limits releases to main pushes and pull requests' {
+Test-Case 'workflow limits Staging to main pushes or explicit manual selection' {
     Assert-True ($workflow -match '(?s)pull_request:\s*\r?\n\s*branches:\s*\[main\]') 'Pull request trigger is missing.'
     Assert-True ($workflow -match '(?s)push:\s*\r?\n\s*branches:\s*\[main\]') 'Main push trigger is missing.'
+    Assert-True ($workflow -match '(?m)^  workflow_dispatch:') 'Manual deployment trigger is missing.'
+    $stagingJobMatch = [regex]::Match(
+        $workflow,
+        '(?ms)^  staging:\s*\r?\n(?<body>.*?)(?=^  [A-Za-z0-9_-]+:\s*$|\z)'
+    )
+    Assert-True $stagingJobMatch.Success 'Staging deployment job is missing.'
+    Assert-True ($stagingJobMatch.Groups['body'].Value -match "github.event_name == 'push'") 'Staging must deploy from main pushes.'
+    Assert-True ($stagingJobMatch.Groups['body'].Value -match "inputs.target == 'staging'") 'Manual Staging target is missing.'
 }
-Test-Case 'production depends on staging and uses the protected environment' {
-    Assert-True ($productionJob -match '(?m)^\s+needs:\s*staging\s*$') 'Production must depend on staging.'
+Test-Case 'production is manual and uses the protected environment' {
+    Assert-True ($productionJob -match "github.event_name == 'workflow_dispatch'") 'Production must require workflow_dispatch.'
+    Assert-True ($productionJob -match "inputs.target == 'production'") 'Production must require explicit target selection.'
+    Assert-True ($productionJob -notmatch "github.event_name == 'push'") 'Production must not deploy from pushes.'
     Assert-True ($productionJob -match '(?m)^\s+environment:\s*production\s*$') 'Production environment protection is missing.'
+}
+Test-Case 'deployment connections come from environment vaults' {
+    Assert-True ($workflow.Contains('cekide-key-vault-staging')) 'Staging must read from its Key Vault.'
+    Assert-True ($workflow.Contains('cekide-key-vault-prod')) 'Production must read from its Key Vault.'
+    Assert-True (-not $workflow.Contains('Authentication=Active Directory Default;TrustServerCertificate=False"')) 'Do not hardcode migration connections in the workflow.'
+    Assert-True (-not $workflow.Contains('secrets.')) 'Repository secrets must not be used for Azure deployment.'
 }
 Test-Case 'deployment jobs verify the immutable release without rebuilding it' {
     Assert-True ($deployment.Contains('Test-ReleaseArtifact.ps1')) 'Deployment release hash verification is missing.'
