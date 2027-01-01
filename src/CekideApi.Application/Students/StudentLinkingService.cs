@@ -67,6 +67,11 @@ public sealed class StudentLinkingService(
             return new LinkResult(LinkOutcome.NotFound, null);
         }
 
+        if (string.Equals(student.IdentityId, identity, StringComparison.Ordinal))
+        {
+            return new LinkResult(LinkOutcome.AlreadyLinked, student);
+        }
+
         if (student.IdentityId is not null)
         {
             return new LinkResult(LinkOutcome.LinkedToAnotherIdentity, null);
@@ -83,8 +88,18 @@ public sealed class StudentLinkingService(
             previousInvitation.MarkAccepted();
         }
 
-        await unitOfWork.SaveChangesAsync(cancellationToken);
-        return new LinkResult(LinkOutcome.Linked, student);
+        try
+        {
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+            return new LinkResult(LinkOutcome.Linked, student);
+        }
+        catch (ConflictException)
+        {
+            var winner = await students.GetByIdentityIdAsync(identity, cancellationToken);
+            return winner is not null && winner.Id == student.Id
+                ? new LinkResult(LinkOutcome.AlreadyLinked, winner)
+                : new LinkResult(LinkOutcome.LinkedToAnotherIdentity, null);
+        }
     }
 
     private async Task<LinkResult> LinkAcceptedProfileAsync(
