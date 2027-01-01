@@ -78,6 +78,29 @@ public class AuthcraftPaymentClientTests
     }
 
     [Fact]
+    public async Task Rate_limit_preserves_retry_after_and_429_for_the_api_consumer()
+    {
+        var handler = new RecordingHandler(_ =>
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+            response.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(
+                TimeSpan.FromSeconds(37));
+            return response;
+        });
+        using var http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+        var client = new AuthcraftPaymentClient(
+            http,
+            new AuthcraftOptions { BaseUrl = "https://authcraft.example" },
+            new MonthlyPaymentOptions { ServiceToken = "test-secret", TimeoutSeconds = 5 });
+
+        var exception = await Assert.ThrowsAsync<CheckoutUnavailableException>(() =>
+            client.GetAttemptAsync(Guid.NewGuid()));
+
+        Assert.Equal("37", exception.RetryAfter);
+        Assert.Equal(429, exception.StatusCode);
+    }
+
+    [Fact]
     public async Task Rejected_tenant_service_identity_is_an_upstream_failure_not_a_checkout()
     {
         var handler = new RecordingHandler(_ =>

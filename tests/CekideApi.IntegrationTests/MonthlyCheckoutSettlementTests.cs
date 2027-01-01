@@ -124,6 +124,28 @@ public class MonthlyCheckoutSettlementTests : ApiTestBase
     }
 
     [Fact]
+    public async Task Fully_refunded_provider_status_opens_refund_incident()
+    {
+        Factory.Clock.SetBuenosAiresDate(2026, 11, 1);
+        var plan = await CreatePlanAsync();
+        var student = await CreateStudentAsync(
+            email: "student-1@example.com", planId: plan.GetProperty("id").GetInt32());
+        await Student.PostAsync("/api/gym/me/payments/monthly/2026-11/checkout", null);
+        Factory.Payments.RecoveryResult = new AuthcraftAttemptResult(
+            Guid.NewGuid(), Guid.Empty, "refunded", null,
+            MonthlyCheckoutRecoveryStatus.Complete, DateTime.UtcNow,
+            [new AuthcraftPaymentResult("refund-1", "refunded", "refunded", 15000m, 15000m, "ARS", DateTime.UtcNow)]);
+
+        Factory.Clock.Set(Factory.Clock.UtcNow.AddSeconds(31));
+        await Factory.RunMonthlyCheckoutRecoveryAsync();
+
+        Assert.Single(await Factory.WithDbAsync(db => Task.FromResult(db.PaymentIncidents.ToList())));
+        var incident = await Factory.WithDbAsync(db => Task.FromResult(db.PaymentIncidents.Single()));
+        Assert.Equal(PaymentIncidentReason.RefundOrChargeback, incident.Reason);
+        Assert.Equal(15000m, incident.RefundedAmount);
+    }
+
+    [Fact]
     public async Task Manual_payment_wins_and_external_charge_becomes_an_incident()
     {
         Factory.Clock.SetBuenosAiresDate(2026, 11, 1);
