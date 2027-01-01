@@ -1,4 +1,5 @@
 using System.Text.Json;
+using CekideApi.Application.Payments;
 using CekideApi.Domain;
 using CekideApi.Middleware;
 using Microsoft.AspNetCore.Http;
@@ -78,6 +79,24 @@ public class ErrorHandlingMiddlewareTests
         Assert.Equal("Configure plan limits.", body.GetProperty("detail").GetString());
         Assert.Equal("attendance_limits_missing", body.GetProperty("code").GetString());
         Assert.Equal("no-store", context.Response.Headers.CacheControl.ToString());
+    }
+
+    [Fact]
+    public async Task Checkout_rate_limit_preserves_429_and_retry_after()
+    {
+        var (context, body) = await InvokeAsync(
+            new CheckoutUnavailableException("AuthCraft rate-limited the request.")
+            {
+                StatusCode = 429,
+                RetryAfter = "37"
+            });
+
+        Assert.Equal(429, context.Response.StatusCode);
+        Assert.Equal("37", context.Response.Headers.RetryAfter.ToString());
+        Assert.Equal(429, body.GetProperty("status").GetInt32());
+        Assert.Equal(
+            "The payment provider is temporarily unavailable.",
+            body.GetProperty("detail").GetString());
     }
 
     [Fact]

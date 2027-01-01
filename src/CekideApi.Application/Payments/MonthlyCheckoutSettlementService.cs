@@ -21,7 +21,7 @@ public sealed class MonthlyCheckoutSettlementService(
         var approved = result.Payments
             .Where(payment => payment.Status.Equals("approved", StringComparison.OrdinalIgnoreCase))
             .ToList();
-        var refunded = approved.Where(payment => payment.RefundedAmount is > 0m).ToList();
+        var refunded = result.Payments.Where(payment => payment.RefundedAmount is > 0m).ToList();
         var unknownRefund = approved.Where(payment => payment.RefundedAmount is null).ToList();
         var invalidRefund = approved.Where(payment =>
             payment.RefundedAmount is < 0m || payment.RefundedAmount > payment.Amount).ToList();
